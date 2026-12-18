@@ -34,13 +34,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
+      # pebble-tool manages the SDK's Python environment with uv.
+      - uses: astral-sh/setup-uv@v7
 
       - name: Install the Pebble SDK
         run: |
-          pip install pebble-tool
+          uv tool install pebble-tool
           yes | pebble sdk install latest
 
       - name: Build
