@@ -15,15 +15,15 @@ object TaskSaver {
         val tasks: List<ParsedTask>,
         val destination: String,
         val engine: TaskParser.Engine,
-        val notes: List<String> = emptyList(),
-        val notesDestination: String = "",
+        val notes: List<ParsedNote> = emptyList(),
     ) {
-        /** "Added 2 tasks to Inbox.md and 1 note to Daily/2026-12-18.md". */
+        /** "Added 2 tasks to Inbox.md and 1 note to Projects/Garden". */
         val summary: String
             get() {
+                val folders = notes.map { it.folder }.distinct()
                 val parts = buildList {
                     if (tasks.isNotEmpty()) add("${count(tasks.size, "task")} to $destination")
-                    if (notes.isNotEmpty()) add("${count(notes.size, "note")} to $notesDestination")
+                    if (notes.isNotEmpty()) add(count(notes.size, "note") + if (folders.size == 1) " to ${folders[0]}" else "")
                 }
                 return if (parts.isEmpty()) "Nothing to add" else "Added ${parts.joinToString(" and ")}"
             }
@@ -59,9 +59,10 @@ object TaskSaver {
         val writer = VaultWriter(context)
 
         val reminders = withContext(Dispatchers.IO) {
-            if (result.notes.isNotEmpty()) {
-                val time = now.toLocalTime()
-                writer.append(vault, settings.notesPath, result.notes.map { NoteFormatter.format(it, time) }, today)
+            // Notes the index had no folder for go to the unsorted folder.
+            val unsorted = VaultWriter.splitPath(settings.notesFolder).joinToString("/")
+            for ((folder, notes) in result.notes.groupBy { it.folder.ifEmpty { unsorted } }) {
+                writer.createNotes(vault, folder, notes.map { it.title to NoteFormatter.format(it, now) }, today)
             }
             if (result.tasks.isEmpty()) return@withContext emptyList()
             when (settings.saveMode) {
@@ -95,8 +96,7 @@ object TaskSaver {
             result.tasks,
             destination(settings, today),
             result.engine,
-            result.notes,
-            VaultWriter.resolvePath(settings.notesPath, today),
+            result.notes.map { it.copy(folder = it.folder.ifEmpty { settings.notesFolder.trim('/').ifEmpty { "the vault" } }) },
         )
     }
 }

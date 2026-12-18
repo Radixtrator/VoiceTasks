@@ -2,6 +2,7 @@ package com.voicetasks
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalTime
@@ -314,16 +315,66 @@ class ParsingTest {
     }
 
     @Test
-    fun llmReplySplitsTasksFromNotes() {
+    fun llmReplySplitsTasksFromNotesAndFilesThem() {
+        val folders = listOf(IndexEntry("Projects/Garden", "garden plans"), IndexEntry("Reference"))
         val reply = """
             {"tasks":[{"text":"Email Sam","when":"","priority":"","tags":[]}],
-             "notes":["note that the garden needs raised beds along the fence", " "]}
+             "notes":[
+               {"title":"Raised beds","text":"note that the garden needs raised beds along the fence","folder":"projects/garden"},
+               {"title":"","text":"Sam likes oat milk","folder":"Made Up"},
+               {"title":"x","text":" ","folder":""},
+               "the wifi password is blue42"
+             ]}
         """.trimIndent()
         assertEquals(listOf(ParsedTask("Email Sam")), LlmPrompt.parse(reply, now))
-        assertEquals(listOf("The garden needs raised beds along the fence."), LlmPrompt.parseNotes(reply))
-        // Older-shaped replies without "notes" have none; unreadable ones are null.
-        assertEquals(emptyList<String>(), LlmPrompt.parseNotes("""{"tasks":[]}"""))
+        assertEquals(
+            listOf(
+                ParsedNote("Raised beds", "The garden needs raised beds along the fence.", "Projects/Garden"),
+                // A folder that isn't in the index leaves the note unsorted.
+                ParsedNote("Sam likes oat milk", "Sam likes oat milk."),
+                ParsedNote("The wifi password is blue42", "The wifi password is blue42."),
+            ),
+            LlmPrompt.parseNotes(reply, folders),
+        )
+        assertEquals(emptyList<ParsedNote>(), LlmPrompt.parseNotes("""{"tasks":[]}"""))
         assertNull(LlmPrompt.parseNotes("no json here"))
+    }
+
+    @Test
+    fun promptListsTheIndexFolders() {
+        val prompt = LlmPrompt.build("idea: compost bins", now, listOf(IndexEntry("Projects/Garden", "garden plans")))
+        assertTrue(prompt.contains("  - Projects/Garden: garden plans"))
+        assertTrue(prompt.contains("\"folder\":\"Projects/Garden\""))
+        // No indentation left over from the template.
+        assertTrue(prompt.startsWith("Sort a dictated"))
+        assertTrue(LlmPrompt.build("idea", now).contains("\"folder\": always \"\""))
+    }
+
+    @Test
+    fun vaultIndexIsReadFromAList() {
+        val index = """
+            ---
+            - not: an entry
+            ---
+            # Voice Tasks index
+            Some intro text.
+            - Projects/Garden: plans and ideas for the garden
+            * `Reference/Recipes/` - recipes
+            - [[Journal]]
+            - Projects/garden: duplicate
+            -
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                IndexEntry("Projects/Garden", "plans and ideas for the garden"),
+                IndexEntry("Reference/Recipes", "recipes"),
+                IndexEntry("Journal"),
+            ),
+            VaultIndex.parse(index),
+        )
+        assertEquals("Reference/Recipes", VaultIndex.match(" reference/recipes/ ", VaultIndex.parse(index)))
+        assertEquals("", VaultIndex.match("Elsewhere", VaultIndex.parse(index)))
+        assertEquals(listOf(IndexEntry("Projects"), IndexEntry("Projects/Garden")), VaultIndex.parse(VaultIndex.template(listOf("Projects", "Projects/Garden"))))
     }
 
     @Test
@@ -339,18 +390,22 @@ class ParsingTest {
     }
 
     @Test
-    fun notesAreTimestampedBullets() {
-        assertEquals("- 09:05 Raised beds along the fence.", NoteFormatter.format("Raised beds along the fence.", LocalTime.of(9, 5)))
+    fun notesAreFiledWithTheirDate() {
+        assertEquals(
+            "---\ncreated: 2026-10-30T14:10\nsource: voice\n---\nRaised beds along the fence.\n",
+            NoteFormatter.format(ParsedNote("Raised beds", "Raised beds along the fence."), now),
+        )
+        assertEquals("Raised beds along the fence", NoteFormatter.fallbackTitle("Raised beds along the fence."))
     }
 
     @Test
     fun summaryCountsTasksAndNotes() {
-        fun saved(tasks: Int, notes: Int) = TaskSaver.Saved(
+        fun saved(tasks: Int, vararg folders: String) = TaskSaver.Saved(
             List(tasks) { ParsedTask("T$it") }, "Inbox.md", TaskParser.Engine.RULES,
-            List(notes) { "N$it" }, "Daily/2026-10-30.md",
+            folders.map { ParsedNote("N", "N.", it) },
         ).summary
-        assertEquals("Added 2 tasks to Inbox.md", saved(2, 0))
-        assertEquals("Added 1 note to Daily/2026-10-30.md", saved(0, 1))
-        assertEquals("Added 1 task to Inbox.md and 2 notes to Daily/2026-10-30.md", saved(1, 2))
+        assertEquals("Added 2 tasks to Inbox.md", saved(2))
+        assertEquals("Added 1 note to Projects/Garden", saved(0, "Projects/Garden"))
+        assertEquals("Added 1 task to Inbox.md and 2 notes", saved(1, "Inbox", "Projects/Garden"))
     }
 }

@@ -39,10 +39,15 @@ class Settings(context: Context) {
             ?: NoteStyle.TASK_LINE
         set(value) = prefs.edit { putString(KEY_NOTE_STYLE, value.name) }
 
-    /** The file notes are added to, relative to the vault; "{date}" becomes today. */
-    var notesPath: String
-        get() = prefs.getString(KEY_NOTES, null) ?: DEFAULT_NOTES
-        set(value) = prefs.edit { putString(KEY_NOTES, value) }
+    /** The vault index note (see [VaultIndex]), relative to the vault. */
+    var indexPath: String
+        get() = prefs.getString(KEY_INDEX, null) ?: DEFAULT_INDEX
+        set(value) = prefs.edit { putString(KEY_INDEX, value) }
+
+    /** Folder for notes the index has no place for; blank means the vault's top level. */
+    var notesFolder: String
+        get() = prefs.getString(KEY_NOTES_FOLDER, null) ?: DEFAULT_NOTES_FOLDER
+        set(value) = prefs.edit { putString(KEY_NOTES_FOLDER, value) }
 
     /** "19:00" by default; blank turns the defaults off. */
     var defaultDueTime: String
@@ -55,8 +60,10 @@ class Settings(context: Context) {
 
     companion object {
         const val DEFAULT_INBOX = "Inbox.md"
-        const val DEFAULT_NOTES = "Daily/{date}.md"
-        private const val KEY_NOTES = "notes_path"
+        const val DEFAULT_INDEX = "Voice Tasks Index.md"
+        const val DEFAULT_NOTES_FOLDER = "Inbox"
+        private const val KEY_INDEX = "index_path"
+        private const val KEY_NOTES_FOLDER = "notes_folder"
         const val DEFAULT_DUE_TIME = "19:00"
         private const val KEY_DEFAULT_TIME = "default_due_time"
 

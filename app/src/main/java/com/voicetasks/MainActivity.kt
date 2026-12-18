@@ -213,25 +213,7 @@ private fun SettingsScreen() {
                     }
                 }
 
-                Section("Notes") {
-                    var notesPath by remember { mutableStateOf(settings.notesPath) }
-                    Text(
-                        "Ideas and facts you say (\"note that…\", \"idea…\") are added to this note " +
-                            "with the time, instead of becoming tasks. It's created if it doesn't exist yet.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedTextField(
-                        value = notesPath,
-                        onValueChange = {
-                            notesPath = it
-                            settings.notesPath = it.ifBlank { Settings.DEFAULT_NOTES }
-                        },
-                        label = { Text("File to add notes to") },
-                        supportingText = { Text("Inside the vault. {date} becomes today, e.g. Daily/{date}.md") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                NotesSection(settings)
 
                 Section("Task format") {
                     val example = ParsedTask("Email Sam", LocalDate.now().plusDays(1), Priority.HIGH)
@@ -431,14 +413,80 @@ private fun TryParserSection(format: TaskFormat) {
                 val tasks = result.tasks.map {
                     if (tasknotes) "${it.text}.md\n${TaskNotesFormatter.format(it, now)}" else TaskFormatter.format(it, format)
                 }
-                val notes = result.notes.map { NoteFormatter.format(it, now.toLocalTime()) }
+                val notes = result.notes.map {
+                    "${it.folder.ifEmpty { settings.notesFolder.trim('/') }}/${it.title}.md\n" +
+                        NoteFormatter.format(it, now.toLocalDateTime())
+                }
                 output = buildList {
                     if (tasks.isNotEmpty()) add("Tasks:\n" + tasks.joinToString("\n"))
-                    if (notes.isNotEmpty()) add("Notes (${settings.notesPath}):\n" + notes.joinToString("\n"))
+                    if (notes.isNotEmpty()) add("Notes:\n" + notes.joinToString("\n"))
                 }.joinToString("\n\n") + "\n\n(${result.engine.label})"
             }
         }, enabled = input.isNotBlank()) { Text("Parse") }
         output?.let { Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+private fun NotesSection(settings: Settings) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var indexPath by remember { mutableStateOf(settings.indexPath) }
+    var notesFolder by remember { mutableStateOf(settings.notesFolder) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    Section("Notes") {
+        Text(
+            "Ideas and facts you say (\"note that…\", \"idea…\") become their own notes instead of tasks. " +
+                "The index note lists your folders and what goes in each; the model uses it to file each note.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        OutlinedTextField(
+            value = indexPath,
+            onValueChange = {
+                indexPath = it
+                settings.indexPath = it.ifBlank { Settings.DEFAULT_INDEX }
+            },
+            label = { Text("Index note") },
+            supportingText = { Text("Inside the vault, e.g. Voice Tasks Index.md") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(onClick = {
+            scope.launch {
+                status = runCatching { VaultIndex.create(context) }.fold(
+                    { created ->
+                        if (created) "Created ${settings.indexPath}. Open it in Obsidian and describe each folder."
+                        else "${settings.indexPath} already exists; edit it in Obsidian."
+                    },
+                    { "Couldn't create it: ${it.message}" },
+                )
+            }
+        }) { Text("Create index from my folders") }
+        Button(onClick = {
+            scope.launch {
+                val entries = VaultIndex.load(context)
+                status = if (entries.isEmpty()) {
+                    "No folders found in ${settings.indexPath}."
+                } else {
+                    "${entries.size} folders in the index:\n" + entries.joinToString("\n") {
+                        it.folder + if (it.description.isBlank()) "  (no description)" else ": ${it.description}"
+                    }
+                }
+            }
+        }) { Text("Check index") }
+        status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        OutlinedTextField(
+            value = notesFolder,
+            onValueChange = {
+                notesFolder = it
+                settings.notesFolder = it
+            },
+            label = { Text("Folder for unsorted notes") },
+            supportingText = { Text("For notes that fit no folder in the index. Leave empty for the top level.") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

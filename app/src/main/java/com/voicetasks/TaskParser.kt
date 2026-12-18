@@ -28,7 +28,7 @@ object TaskParser {
         RULES("Simple rules (no AI)"),
     }
 
-    data class Result(val tasks: List<ParsedTask>, val engine: Engine, val notes: List<String> = emptyList())
+    data class Result(val tasks: List<ParsedTask>, val engine: Engine, val notes: List<ParsedNote> = emptyList())
 
     private const val TIMEOUT_MS = 30_000L
 
@@ -67,17 +67,21 @@ object TaskParser {
         transcript: String,
         now: LocalDateTime = LocalDateTime.now(),
         places: List<Place> = PlaceStore(context).all(),
+        index: List<IndexEntry>? = null,
     ): Result {
         val engine = activeEngine(context)
         if (engine != Engine.RULES) {
+            val folders = index ?: VaultIndex.load(context)
             val reply = runCatching {
-                withTimeoutOrNull(TIMEOUT_MS) { generate(context, engine, LlmPrompt.build(transcript, now)) }
+                withTimeoutOrNull(TIMEOUT_MS) { generate(context, engine, LlmPrompt.build(transcript, now, folders)) }
             }.getOrNull()
             val tasks = reply?.let { LlmPrompt.parse(it, now, places, transcript) }
-            val notes = reply?.let { LlmPrompt.parseNotes(it) }.orEmpty()
+            val notes = reply?.let { LlmPrompt.parseNotes(it, folders) }.orEmpty()
             if (tasks != null && (tasks.isNotEmpty() || notes.isNotEmpty())) return Result(tasks, engine, notes)
         }
-        RuleParser.parseNote(transcript)?.let { return Result(emptyList(), Engine.RULES, listOf(it)) }
+        RuleParser.parseNote(transcript)?.let {
+            return Result(emptyList(), Engine.RULES, listOf(ParsedNote(NoteFormatter.fallbackTitle(it), it)))
+        }
         return Result(RuleParser.parse(transcript, now, places), Engine.RULES)
     }
 

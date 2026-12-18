@@ -309,7 +309,7 @@ class CaptureActivity : ComponentActivity() {
     private fun Saved(s: UiState.Saved) {
         Text("✓ ${s.saved.summary}", style = MaterialTheme.typography.titleMedium)
         s.saved.tasks.forEach { Text(it.preview, style = MaterialTheme.typography.bodyMedium) }
-        s.saved.notes.forEach { Text("📝 $it", style = MaterialTheme.typography.bodyMedium) }
+        s.saved.notes.forEach { Text("📝 ${it.folder}/${it.title}: ${it.text}", style = MaterialTheme.typography.bodyMedium) }
         Text(
             "Parsed with ${s.saved.engine.label}",
             style = MaterialTheme.typography.labelSmall,

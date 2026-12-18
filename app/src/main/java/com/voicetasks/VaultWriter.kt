@@ -64,6 +64,45 @@ class VaultWriter(private val context: Context) {
         }
     }
 
+    /** Reads the file at [path] (relative to the vault), or null if it doesn't exist. Creates nothing. */
+    fun readPath(vault: Uri, path: String): String? {
+        var dir = DocumentFile.fromTreeUri(context, vault) ?: throw IOException("Can't open the vault folder")
+        val parts = splitPath(path)
+        if (parts.isEmpty()) return null
+        for (name in parts.dropLast(1)) dir = dir.findFile(name)?.takeIf { it.isDirectory } ?: return null
+        val file = dir.findFile(parts.last())?.takeIf { it.isFile } ?: return null
+        return read(file.uri)
+    }
+
+    /** Creates the file at [path] (relative to the vault) with [content]. Throws if it can't. */
+    fun writeNew(vault: Uri, path: String, content: String) {
+        val parts = splitPath(path)
+        if (parts.isEmpty()) throw IOException("The file path is empty")
+        val dir = folder(vault, parts.dropLast(1))
+        val file = dir.createFile("application/octet-stream", parts.last())
+            ?: throw IOException("Can't create \"${parts.last()}\"")
+        context.contentResolver.openOutputStream(file.uri, "w")?.use { it.write(content.toByteArray()) }
+            ?: throw IOException("Can't open \"${parts.last()}\"")
+    }
+
+    /** The vault's folders down to [depth] levels, like "Projects" and "Projects/Garden", skipping hidden ones. */
+    fun listFolders(vault: Uri, depth: Int = 2): List<String> {
+        val root = DocumentFile.fromTreeUri(context, vault) ?: throw IOException("Can't open the vault folder")
+        val found = mutableListOf<String>()
+        fun walk(dir: DocumentFile, prefix: String, level: Int) {
+            dir.listFiles()
+                .filter { it.isDirectory && it.name?.startsWith(".") == false }
+                .sortedBy { it.name?.lowercase() }
+                .forEach {
+                    val path = prefix + it.name
+                    found += path
+                    if (level < depth) walk(it, "$path/", level + 1)
+                }
+        }
+        walk(root, "", 1)
+        return found
+    }
+
     /** Reads a file the app wrote earlier, or null if it's gone. */
     fun read(uri: Uri): String? = runCatching {
         context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
