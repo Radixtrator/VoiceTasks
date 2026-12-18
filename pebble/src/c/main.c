@@ -72,6 +72,7 @@ static bool shows_action_bar(void) {
   return s_state == STATE_READY || s_state == STATE_SAVING;
 }
 
+#if !defined(PBL_ROUND)
 static void refresh_clock(void) {
   time_t now = time(NULL);
   struct tm *t = localtime(&now);
@@ -82,6 +83,7 @@ static void refresh_clock(void) {
     snprintf(s_clock, sizeof(s_clock), "%d:%02d", h ? h : 12, t->tm_min);
   }
 }
+#endif
 
 // ---- Drawing ----
 
@@ -97,6 +99,8 @@ static void draw_status(GContext *ctx, GRect b, const char *title, bool bar) {
 #if defined(PBL_ROUND)
   graphics_draw_text(ctx, title, fonts_get_system_font(FONT_STATUS), GRect(0, 1, b.size.w, STATUS_H),
                      GTextOverflowModeFill, GTextAlignmentCenter, NULL);
+  graphics_context_set_stroke_color(ctx, C_BAR);
+  graphics_draw_line(ctx, GPoint(4, STATUS_H), GPoint(b.size.w - 4, STATUS_H));
 #else
   int w = bar ? content_w(b) : b.size.w;
   graphics_draw_text(ctx, title, fonts_get_system_font(FONT_STATUS),
@@ -173,9 +177,10 @@ static void draw_home(GContext *ctx, GRect b) {
   draw_status(ctx, b, "TASKS", true);
 
   int w = content_w(b);
-  draw_capture_icon(ctx, GPoint(w / 2, b.size.h * 44 / 100));
-
   int hero_y = b.size.h * 58 / 100;
+  // The icon sits just above the title.
+  draw_capture_icon(ctx, GPoint(w / 2, hero_y - 34));
+
   const char *hero = s_state == STATE_SAVING ? "SAVING" : "READY";
   draw_text(ctx, hero, FONT_TITLE, GRect(0, hero_y, w, TITLE_H + 4), C_ON_SCREEN, GTextOverflowModeFill);
   int inset = PBL_IF_ROUND_ELSE(b.size.w / 6, 4);
@@ -199,7 +204,9 @@ static void draw_result(GContext *ctx, GRect b) {
   int y = h * 43 / 100 + shift + TITLE_H + 6;
   draw_text(ctx, s_result, FONT_STATUS, GRect(inset, y, w - 2 * inset, 34), C_ON_SCREEN,
             GTextOverflowModeTrailingEllipsis);
-  if (s_quote[0]) {
+  // The small round screen has no room left for the quote at the bottom of the circle.
+  bool room = !PBL_IF_ROUND_ELSE(h < 200, false);
+  if (room && s_quote[0]) {
     draw_text(ctx, s_quote, FONT_FOOTER, GRect(inset, y + 36, w - 2 * inset, h - y - 36 - inset / 2),
               C_DIM, GTextOverflowModeTrailingEllipsis);
   }
