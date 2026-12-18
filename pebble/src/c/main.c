@@ -51,7 +51,9 @@ static State s_state = STATE_READY;
 static char s_hint[64] = "PRESS TO SPEAK";
 static char s_quote[256];
 static char s_result[256];
+#if !defined(PBL_ROUND)
 static char s_clock[8];
+#endif
 
 static AppTimer *s_timeout_timer;
 static AppTimer *s_exit_timer;
