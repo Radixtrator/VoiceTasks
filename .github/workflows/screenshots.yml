@@ -1,0 +1,44 @@
+# Renders each screen of the Pebble app in the emulator, so the look can be checked without a watch.
+# The PNGs are attached to the run and also printed to the log as base64.
+name: Pebble screenshots
+
+on:
+  push:
+    paths: ["pebble/**", ".github/workflows/screenshots.yml"]
+  workflow_dispatch:
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Install the Pebble SDK
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq libsdl1.2debian libfdt1 libpixman-1-0 || true
+          uv tool install pebble-tool
+          yes | pebble sdk install latest
+
+      - name: Take screenshots
+        working-directory: pebble
+        run: |
+          mkdir -p shots
+          for platform in gabbro chalk basalt; do
+            for demo in 1 2 3 4; do
+              rm -rf build
+              VT_DEMO=$demo pebble build > /dev/null
+              pebble install --emulator $platform build/pebble.pbw
+              sleep 3
+              pebble screenshot --emulator $platform --no-open "shots/$platform-$demo.png"
+            done
+            pebble kill || true
+          done
+          for f in shots/*.png; do echo "SHOT $f $(base64 -w0 "$f")"; done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pebble-screenshots
+          path: pebble/shots

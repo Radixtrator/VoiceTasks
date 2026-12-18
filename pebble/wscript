@@ -23,6 +23,9 @@ def build(ctx):
     for platform in ctx.env.TARGET_PLATFORMS:
         ctx.env = ctx.all_envs[platform]
         ctx.set_group(ctx.env.PLATFORM_NAME)
+        # VT_DEMO=n builds a screenshot variant that shows one screen (see main.c).
+        if os.environ.get('VT_DEMO'):
+            ctx.env.append_value('DEFINES', 'VT_DEMO=' + os.environ['VT_DEMO'])
         app_elf = '{}/pebble-app.elf'.format(ctx.env.BUILD_DIR)
         ctx.pbl_build(source=ctx.path.ant_glob('src/c/**/*.c'), target=app_elf, bin_type='app')
 
