@@ -28,7 +28,7 @@ object TaskParser {
         RULES("Simple rules (no AI)"),
     }
 
-    data class Result(val tasks: List<ParsedTask>, val engine: Engine)
+    data class Result(val tasks: List<ParsedTask>, val engine: Engine, val notes: List<String> = emptyList())
 
     private const val TIMEOUT_MS = 30_000L
 
@@ -74,8 +74,10 @@ object TaskParser {
                 withTimeoutOrNull(TIMEOUT_MS) { generate(context, engine, LlmPrompt.build(transcript, now)) }
             }.getOrNull()
             val tasks = reply?.let { LlmPrompt.parse(it, now, places, transcript) }
-            if (!tasks.isNullOrEmpty()) return Result(tasks, engine)
+            val notes = reply?.let { LlmPrompt.parseNotes(it) }.orEmpty()
+            if (tasks != null && (tasks.isNotEmpty() || notes.isNotEmpty())) return Result(tasks, engine, notes)
         }
+        RuleParser.parseNote(transcript)?.let { return Result(emptyList(), Engine.RULES, listOf(it)) }
         return Result(RuleParser.parse(transcript, now, places), Engine.RULES)
     }
 
@@ -89,7 +91,7 @@ object TaskParser {
         Engine.NANO -> nano.generateContent(
             generateContentRequest(TextPart(prompt)) {
                 temperature = 0f
-                maxOutputTokens = 256
+                maxOutputTokens = 512
             },
         ).candidates.firstOrNull()?.text.orEmpty()
         Engine.GEMMA -> {

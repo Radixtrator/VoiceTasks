@@ -312,4 +312,45 @@ class ParsingTest {
         assertEquals("Task.md", VaultWriter.noteFileName("...", emptySet()))
         assertEquals(103, VaultWriter.noteFileName("x".repeat(300), emptySet()).length)
     }
+
+    @Test
+    fun llmReplySplitsTasksFromNotes() {
+        val reply = """
+            {"tasks":[{"text":"Email Sam","when":"","priority":"","tags":[]}],
+             "notes":["note that the garden needs raised beds along the fence", " "]}
+        """.trimIndent()
+        assertEquals(listOf(ParsedTask("Email Sam")), LlmPrompt.parse(reply, now))
+        assertEquals(listOf("The garden needs raised beds along the fence."), LlmPrompt.parseNotes(reply))
+        // Older-shaped replies without "notes" have none; unreadable ones are null.
+        assertEquals(emptyList<String>(), LlmPrompt.parseNotes("""{"tasks":[]}"""))
+        assertNull(LlmPrompt.parseNotes("no json here"))
+    }
+
+    @Test
+    fun rulesSpotSpokenNotes() {
+        assertEquals("The wifi password is blue42.", RuleParser.parseNote("Note that the wifi password is blue42"))
+        assertEquals("Raised beds along the fence.", RuleParser.parseNote("okay idea: raised beds along the fence"))
+        assertEquals("Sam likes oat milk.", RuleParser.parseNote("remember that Sam likes oat milk"))
+        assertEquals("Call it Project Fern!", RuleParser.parseNote("note to self call it Project Fern!"))
+        // Tasks stay tasks.
+        assertNull(RuleParser.parseNote("remember to call Sam tomorrow"))
+        assertNull(RuleParser.parseNote("buy notebooks"))
+        assertNull(RuleParser.parseNote("note"))
+    }
+
+    @Test
+    fun notesAreTimestampedBullets() {
+        assertEquals("- 09:05 Raised beds along the fence.", NoteFormatter.format("Raised beds along the fence.", LocalTime.of(9, 5)))
+    }
+
+    @Test
+    fun summaryCountsTasksAndNotes() {
+        fun saved(tasks: Int, notes: Int) = TaskSaver.Saved(
+            List(tasks) { ParsedTask("T$it") }, "Inbox.md", TaskParser.Engine.RULES,
+            List(notes) { "N$it" }, "Daily/2026-10-30.md",
+        ).summary
+        assertEquals("Added 2 tasks to Inbox.md", saved(2, 0))
+        assertEquals("Added 1 note to Daily/2026-10-30.md", saved(0, 1))
+        assertEquals("Added 1 task to Inbox.md and 2 notes to Daily/2026-10-30.md", saved(1, 2))
+    }
 }

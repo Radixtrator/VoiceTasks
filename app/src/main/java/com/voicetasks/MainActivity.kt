@@ -213,6 +213,26 @@ private fun SettingsScreen() {
                     }
                 }
 
+                Section("Notes") {
+                    var notesPath by remember { mutableStateOf(settings.notesPath) }
+                    Text(
+                        "Ideas and facts you say (\"note that…\", \"idea…\") are added to this note " +
+                            "with the time, instead of becoming tasks. It's created if it doesn't exist yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = notesPath,
+                        onValueChange = {
+                            notesPath = it
+                            settings.notesPath = it.ifBlank { Settings.DEFAULT_NOTES }
+                        },
+                        label = { Text("File to add notes to") },
+                        supportingText = { Text("Inside the vault. {date} becomes today, e.g. Daily/{date}.md") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
                 Section("Task format") {
                     val example = ParsedTask("Email Sam", LocalDate.now().plusDays(1), Priority.HIGH)
                     TaskFormat.entries.forEach { option ->
@@ -408,9 +428,14 @@ private fun TryParserSection(format: TaskFormat) {
                 val settings = Settings(context)
                 val tasknotes = settings.saveMode == SaveMode.FILE_PER_TASK && settings.noteStyle == NoteStyle.TASKNOTES
                 val now = ZonedDateTime.now()
-                output = result.tasks.joinToString("\n") {
+                val tasks = result.tasks.map {
                     if (tasknotes) "${it.text}.md\n${TaskNotesFormatter.format(it, now)}" else TaskFormatter.format(it, format)
-                } + "\n\n(${result.engine.label})"
+                }
+                val notes = result.notes.map { NoteFormatter.format(it, now.toLocalTime()) }
+                output = buildList {
+                    if (tasks.isNotEmpty()) add("Tasks:\n" + tasks.joinToString("\n"))
+                    if (notes.isNotEmpty()) add("Notes (${settings.notesPath}):\n" + notes.joinToString("\n"))
+                }.joinToString("\n\n") + "\n\n(${result.engine.label})"
             }
         }, enabled = input.isNotBlank()) { Text("Parse") }
         output?.let { Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }

@@ -87,6 +87,13 @@ object TaskFormatter {
         .distinct()
 }
 
+/** Notes go into the daily note as bullets stamped with the time they were said: "- 14:32 Idea…". */
+object NoteFormatter {
+    private val HOUR_MINUTE = DateTimeFormatter.ofPattern("HH:mm")
+
+    fun format(note: String, time: LocalTime): String = "- ${time.format(HOUR_MINUTE)} $note"
+}
+
 /**
  * A TaskNotes task note: YAML properties only, with the title kept in the file name.
  * Uses task tag "task", status "open", and TaskForge's five priorities

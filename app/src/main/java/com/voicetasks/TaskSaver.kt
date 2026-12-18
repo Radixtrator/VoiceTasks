@@ -11,9 +11,24 @@ import java.time.ZonedDateTime
 /** Transcript in, tasks in the vault out. Shared by the capture card, the share sheet and the watch. */
 object TaskSaver {
 
-    data class Saved(val tasks: List<ParsedTask>, val destination: String, val engine: TaskParser.Engine) {
+    data class Saved(
+        val tasks: List<ParsedTask>,
+        val destination: String,
+        val engine: TaskParser.Engine,
+        val notes: List<String> = emptyList(),
+        val notesDestination: String = "",
+    ) {
+        /** "Added 2 tasks to Inbox.md and 1 note to Daily/2026-12-18.md". */
         val summary: String
-            get() = "Added ${if (tasks.size == 1) "1 task" else "${tasks.size} tasks"} to $destination"
+            get() {
+                val parts = buildList {
+                    if (tasks.isNotEmpty()) add("${count(tasks.size, "task")} to $destination")
+                    if (notes.isNotEmpty()) add("${count(notes.size, "note")} to $notesDestination")
+                }
+                return if (parts.isEmpty()) "Nothing to add" else "Added ${parts.joinToString(" and ")}"
+            }
+
+        private fun count(n: Int, noun: String) = if (n == 1) "1 $noun" else "$n ${noun}s"
     }
 
     /**
@@ -44,6 +59,11 @@ object TaskSaver {
         val writer = VaultWriter(context)
 
         val reminders = withContext(Dispatchers.IO) {
+            if (result.notes.isNotEmpty()) {
+                val time = now.toLocalTime()
+                writer.append(vault, settings.notesPath, result.notes.map { NoteFormatter.format(it, time) }, today)
+            }
+            if (result.tasks.isEmpty()) return@withContext emptyList()
             when (settings.saveMode) {
                 SaveMode.ONE_FILE -> {
                     val file = writer.append(vault, settings.inboxPath, lines, today)
@@ -71,6 +91,12 @@ object TaskSaver {
             }
         }
         if (reminders.isNotEmpty()) PlaceReminders.add(context, reminders)
-        return Saved(result.tasks, destination(settings, today), result.engine)
+        return Saved(
+            result.tasks,
+            destination(settings, today),
+            result.engine,
+            result.notes,
+            VaultWriter.resolvePath(settings.notesPath, today),
+        )
     }
 }

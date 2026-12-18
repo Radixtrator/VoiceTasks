@@ -18,6 +18,11 @@ uses Gemini Nano when the phone has it. Nothing is sent to a server.
 - **One tap to capture:** a Quick Settings tile, a launcher shortcut you can map to Samsung's side
   key, a share target, or the watch app. The capture card works on a foldable's cover screen.
 - **Several tasks in one breath:** the on-device model splits a rambling note into separate tasks.
+- **Tasks and notes:** ideas and facts ("note that the wifi password is blue42", "idea: raised
+  beds along the fence") are told apart from things to do and added to your daily note
+  (`Daily/{date}.md`, created if missing) as timestamped bullets: `- 14:32 Raised beds along the fence.`
+  One recording can hold both. Without a model, a note needs to start with "note", "idea" or
+  "remember that".
 - **Natural dates and times:** "tomorrow", "next Friday", "the 1st", "November 3rd", "at 3 pm",
   "quarter to six", "in 20 minutes", "in an hour and a half". Phrases the built-in rules don't know
   ("first thing tomorrow", "end of day") are worked out by Gemini Nano.

@@ -19,15 +19,18 @@ object LlmPrompt {
         val monday = today.with(TemporalAdjusters.next(DayOfWeek.MONDAY))
         val inTwenty = now.plusMinutes(20)
         return """
-        Extract the to-do items from a dictated voice note.
+        Sort a dictated voice note into tasks (things the speaker needs to do) and notes (ideas, facts and thoughts to keep).
 
         Today is ${today.format(LONG_DATE)} ($today). The time is ${now.format(HOUR_MINUTE)}.
 
         Reply with JSON only, in this shape:
-        {"tasks":[{"text":"...","when":"...","date":"...","time":"...","where":"...","priority":"...","tags":["..."]}]}
+        {"tasks":[{"text":"...","when":"...","date":"...","time":"...","where":"...","priority":"...","tags":["..."]}],"notes":["..."]}
 
         Rules:
-        - One entry per separate thing the speaker needs to do.
+        - One task per separate thing the speaker needs to do.
+        - One note per separate idea, fact or thought that is not something to do, such as "the wifi password is blue42" or "idea: raised beds along the fence". Write it as a clear sentence in the speaker's words, without filler such as "note that" or "idea".
+        - Anything after "note", "note that", "idea", "remember that" or "write down" is a note. Anything after "remind me to", "I need to" or "to do" is a task.
+        - Use [] for "tasks" or "notes" when there are none.
         - "text": a short task in the speaker's words, starting with a verb. Leave out filler such as "remind me to" or "I need to", and leave out the date, time, place and priority words.
         - "when": the date and time words exactly as spoken, such as "tomorrow at 3 pm", "next friday", "on the 1st at 8:30 am", "tonight" or "in two weeks". Do not turn them into a date or time. Use "" when no date or time is said. Durations count: "in 20 minutes", "in an hour and a half".
         - "date": the day "when" means, as YYYY-MM-DD, worked out from today's date. "" when no day is said.
@@ -36,8 +39,8 @@ object LlmPrompt {
         - "priority": "highest", "high", "medium", "low" or "lowest", only when the speaker says how important or urgent it is. Otherwise "".
         - "tags": words the speaker says right after "tag" or "hashtag", in lowercase. Otherwise [].
 
-        Example voice note: remind me to email Sam on Monday at 10 am it's urgent, oh and buy milk when I get to the store, and call mom in 20 minutes
-        Example reply: {"tasks":[{"text":"Email Sam","when":"on Monday at 10 am","date":"$monday","time":"10:00","where":"","priority":"high","tags":[]},{"text":"Buy milk","when":"","date":"","time":"","where":"when I get to the store","priority":"","tags":[]},{"text":"Call mom","when":"in 20 minutes","date":"${inTwenty.toLocalDate()}","time":"${inTwenty.format(HOUR_MINUTE)}","where":"","priority":"","tags":[]}]}
+        Example voice note: remind me to email Sam on Monday at 10 am it's urgent, oh and buy milk when I get to the store, and call mom in 20 minutes. Note that the garden needs raised beds along the fence
+        Example reply: {"tasks":[{"text":"Email Sam","when":"on Monday at 10 am","date":"$monday","time":"10:00","where":"","priority":"high","tags":[]},{"text":"Buy milk","when":"","date":"","time":"","where":"when I get to the store","priority":"","tags":[]},{"text":"Call mom","when":"in 20 minutes","date":"${inTwenty.toLocalDate()}","time":"${inTwenty.format(HOUR_MINUTE)}","where":"","priority":"","tags":[]}],"notes":["The garden needs raised beds along the fence"]}
 
         Voice note: ${transcript.trim()}
         Reply:
@@ -105,6 +108,21 @@ object LlmPrompt {
 
             ParsedTask(RuleParser.clean(text), due, Priority.parse(item.optString("priority")).takeIf { prioritySaid }, tags, time, place)
         }.filter { it.text.isNotEmpty() }
+    }
+
+    /** The notes in the model's reply, or null when it isn't the JSON we asked for. */
+    fun parseNotes(output: String): List<String>? {
+        val start = output.indexOf('{')
+        val end = output.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        val notes = try {
+            JSONObject(output.substring(start, end + 1)).optJSONArray("notes")
+        } catch (_: JSONException) {
+            return null
+        } ?: return emptyList()
+        return (0 until notes.length())
+            .map { RuleParser.cleanNote(notes.optString(it)) }
+            .filter { it.isNotEmpty() }
     }
 
     private val PRIORITY_WORDS = Regex(

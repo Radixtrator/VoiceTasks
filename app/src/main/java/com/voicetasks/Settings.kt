@@ -39,6 +39,11 @@ class Settings(context: Context) {
             ?: NoteStyle.TASK_LINE
         set(value) = prefs.edit { putString(KEY_NOTE_STYLE, value.name) }
 
+    /** The file notes are added to, relative to the vault; "{date}" becomes today. */
+    var notesPath: String
+        get() = prefs.getString(KEY_NOTES, null) ?: DEFAULT_NOTES
+        set(value) = prefs.edit { putString(KEY_NOTES, value) }
+
     /** "19:00" by default; blank turns the defaults off. */
     var defaultDueTime: String
         get() = prefs.getString(KEY_DEFAULT_TIME, null) ?: DEFAULT_DUE_TIME
@@ -50,6 +55,8 @@ class Settings(context: Context) {
 
     companion object {
         const val DEFAULT_INBOX = "Inbox.md"
+        const val DEFAULT_NOTES = "Daily/{date}.md"
+        private const val KEY_NOTES = "notes_path"
         const val DEFAULT_DUE_TIME = "19:00"
         private const val KEY_DEFAULT_TIME = "default_due_time"
 

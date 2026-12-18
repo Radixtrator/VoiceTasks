@@ -30,6 +30,31 @@ object RuleParser {
             """i\s+(?:need|have|want|ought|got)\s+to\s+|i\s+(?:gotta|should|must)\s+|i'?ve\s+got\s+to\s+|to\s*do\s+))+""",
     )
 
+    // "Note that…", "idea:", "remember that…": what follows is a note, not a task.
+    private val NOTE_LEAD_IN = rx(
+        """^(?:(?:take|make)\s+a\s+note(?:\s+that)?|note(?:\s+to\s+self)?(?:\s+that)?|(?:an?\s+)?idea|""" +
+            """remember\s+that|(?:write|jot)\s+(?:this\s+)?down(?:\s+that)?)\b[\s,:.-]*""",
+    )
+
+    /** The note in [transcript] when it starts with "note that", "idea" or similar, otherwise null. */
+    fun parseNote(transcript: String): String? {
+        val text = FILLER.replace(transcript.trim(), "")
+        val lead = NOTE_LEAD_IN.find(text) ?: return null
+        return cleanNote(text.substring(lead.range.last + 1)).ifEmpty { null }
+    }
+
+    /** Tidies note text: drops a leading "note that", collapses spaces, capitalizes, ends with a full stop. */
+    fun cleanNote(text: String): String {
+        var t = text.replace(Regex("""\s+"""), " ").trim()
+        t = t.replace(Regex("""\s+([,.;:!?])"""), "$1")
+        t = FILLER.replace(t, "")
+        NOTE_LEAD_IN.find(t)?.let { t = t.substring(it.range.last + 1) }
+        t = t.trim(' ', ',', ';', ':', '-')
+        if (t.isEmpty()) return t
+        if (t.last() !in ".!?") t += "."
+        return t.replaceFirstChar { it.uppercaseChar() }
+    }
+
     fun parse(transcript: String, now: LocalDateTime, places: List<Place> = emptyList()): List<ParsedTask> {
         val today = now.toLocalDate()
         var text = transcript.trim()
