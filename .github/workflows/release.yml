@@ -1,5 +1,5 @@
-# Builds signed phone and watch APKs for a version tag (v1.2.3) and attaches them to a
-# GitHub release, which Obtainium picks up.
+# Builds signed phone and watch APKs and the Pebble watchapp for a version tag (v1.2.3) and
+# attaches them to a GitHub release, which Obtainium picks up.
 name: Release
 
 on:
@@ -53,11 +53,22 @@ jobs:
           ./gradlew :app:testDebugUnitTest :app:assembleRelease :wear:assembleRelease
           -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE"
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Build the Pebble app
+        run: |
+          pip install pebble-tool
+          yes | pebble sdk install latest
+          (cd pebble && pebble build)
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk "VoiceTasks-$VERSION_NAME-phone.apk"
           cp wear/build/outputs/apk/release/wear-release.apk "VoiceTasks-$VERSION_NAME-wear.apk"
-          gh release create "$GITHUB_REF_NAME" VoiceTasks-*.apk \
+          cp pebble/build/pebble.pbw "VoiceTasks-$VERSION_NAME-pebble.pbw"
+          gh release create "$GITHUB_REF_NAME" VoiceTasks-*.apk VoiceTasks-*.pbw \
             --title "Voice Tasks $VERSION_NAME" --generate-notes

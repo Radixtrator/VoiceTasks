@@ -1,0 +1,44 @@
+{
+  "name": "voice-tasks",
+  "author": "Radixtrator",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Voice Tasks",
+    "uuid": "6c1f3b52-8e4a-4d7b-9a35-2f0c9e71d4a8",
+    "sdkVersion": "3",
+    "enableMultiJS": false,
+    "targetPlatforms": [
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "messageKeys": [
+      "TEXT",
+      "RESULT",
+      "OK"
+    ],
+    "resources": {
+      "media": []
+    },
+    "companionApp": {
+      "android": {
+        "url": "https://github.com/Radixtrator/VoiceTasks/releases",
+        "apps": [
+          {
+            "package": "com.voicetasks"
+          }
+        ]
+      }
+    }
+  }
+}

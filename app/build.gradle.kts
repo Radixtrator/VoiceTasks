@@ -54,6 +54,7 @@ dependencies {
     implementation(libs.mlkit.genai.prompt)
     implementation(libs.mediapipe.tasks.genai)
     implementation(libs.play.services.wearable)
+    implementation(libs.pebblekit2.client)
     implementation(libs.play.services.location)
     implementation(libs.kotlinx.coroutines.play.services)
 

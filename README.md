@@ -39,6 +39,9 @@ uses Gemini Nano when the phone has it. Nothing is sent to a server.
     due date and time, tags and contexts in the frontmatter).
 - **Galaxy Watch / Wear OS:** a tile and app that send what you say to the phone. Captures made
   away from the phone are queued and delivered when it's back in range.
+- **Pebble (Round 2, Time Round, Time, Pebble 2, Time 2):** a watchapp that starts listening as
+  soon as it opens and shows "Added 2 tasks to Inbox.md" when the phone has saved them. Parsing
+  uses the same on-device model and writes the same formats, TaskNotes included.
 
 ## How it works
 
@@ -132,12 +135,32 @@ would produce without writing anything.
 Install the watch app, then add the **Quick Task** tile, or map a key to it (on a Galaxy Watch:
 Settings › Advanced features › Customize keys › Home key double press › **Quick Task**).
 
+## Setup on a Pebble
+
+Needs the Core Devices Pebble app on the phone (it supports PebbleKit 2) and Voice Tasks set up
+as above.
+
+1. Install `VoiceTasks-…-pebble.pbw` from a release (or `pebble.pbw` from a
+   [Build](https://github.com/Radixtrator/VoiceTasks/actions/workflows/build.yml) run): open it
+   with the Pebble app.
+2. Open **Voice Tasks** on the watch once. The Pebble app asks whether Voice Tasks may talk to
+   it; allow it.
+3. Optional: in the watch's Settings › Quick Launch, put Voice Tasks on a long press.
+
+Opening the app starts dictation; after you confirm the text the phone saves it and the watch
+shows the result, then closes. Press Select to dictate again. Speech-to-text is done by the
+Pebble app; Voice Tasks only gets the text.
+
+Build it yourself with the [Pebble SDK](https://developer.repebble.com/): `cd pebble && pebble build`.
+
 ## Limitations
 
 - Dataview-style lines hold only a date, so they get no timed reminder; use the emoji style or
   TaskNotes for that. The Obsidian Tasks plugin itself ignores `⏰` (it is written before the priority and dates, so the plugin still reads those); TaskForge reads it.
 - Repeating tasks ("every Monday") aren't supported yet.
 - Spoken English only.
+- Pebble: needs the phone connected (dictation runs through the Pebble app), so there's no
+  offline queue like on Wear OS. The phone must be Android; iOS has no PebbleKit 2.
 - Geofence arrivals can take a minute or two, and need location services on.
 
 ## License
