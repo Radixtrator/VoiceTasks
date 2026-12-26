@@ -110,12 +110,16 @@ object DateResolver {
     )
 
     /** Finds the first date phrase in [text], including any "on"/"by"/"due" in front of it. */
-    fun find(text: String, today: LocalDate): Match? = rules
+    fun find(text: String, today: LocalDate, language: SpokenLanguage = SpokenLanguage.ENGLISH): Match? =
+        if (language == SpokenLanguage.GERMAN) GermanDates.find(text, today) else findEnglish(text, today)
+
+    private fun findEnglish(text: String, today: LocalDate): Match? = rules
         .flatMap { rule -> rule.regex.findAll(text).mapNotNull { m -> rule.resolve(m, today)?.let { Match(m.range, it) } } }
         .minWithOrNull(compareBy<Match> { it.range.first }.thenByDescending { it.range.last })
 
     /** Resolves a phrase that is (or contains) a date, such as "next friday" or "2026-11-03". */
-    fun resolve(phrase: String, today: LocalDate): LocalDate? = find(phrase, today)?.date
+    fun resolve(phrase: String, today: LocalDate, language: SpokenLanguage = SpokenLanguage.ENGLISH): LocalDate? =
+        find(phrase, today, language)?.date
 
     private fun number(word: String): Int? =
         word.toIntOrNull() ?: numberWords[word.lowercase().replace(Regex("""\s+"""), " ")]
@@ -124,7 +128,7 @@ object DateResolver {
         Regex("""\d+""").find(word)?.value?.toInt()
             ?: ordinalWords[word.lowercase().replace(Regex("""\s+"""), " ")]
 
-    private fun weekday(today: LocalDate, day: DayOfWeek, modifier: String): LocalDate {
+    internal fun weekday(today: LocalDate, day: DayOfWeek, modifier: String): LocalDate {
         if (modifier == "this") return today.with(TemporalAdjusters.nextOrSame(day))
         val upcoming = today.with(TemporalAdjusters.next(day))
         // "next sunday" said on a Monday means the one after this week's Sunday.
@@ -133,14 +137,14 @@ object DateResolver {
     }
 
     /** The next date (today or later) with this month and day. */
-    private fun monthDay(today: LocalDate, month: Int, day: Int?): LocalDate? {
+    internal fun monthDay(today: LocalDate, month: Int, day: Int?): LocalDate? {
         if (day == null) return null
         val thisYear = safeDate(today.year, month, day) ?: return null
         return if (thisYear < today) safeDate(today.year + 1, month, day) else thisYear
     }
 
     /** The next date (today or later) falling on this day of the month. */
-    private fun dayOfMonth(today: LocalDate, day: Int?): LocalDate? {
+    internal fun dayOfMonth(today: LocalDate, day: Int?): LocalDate? {
         if (day == null || day !in 1..31) return null
         var month = today.withDayOfMonth(1)
         repeat(12) {

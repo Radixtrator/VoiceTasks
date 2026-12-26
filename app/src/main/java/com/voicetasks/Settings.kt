@@ -39,6 +39,17 @@ class Settings(context: Context) {
             ?: NoteStyle.TASK_LINE
         set(value) = prefs.edit { putString(KEY_NOTE_STYLE, value.name) }
 
+    /** The language the phone listens for, and the one assumed when a note's text doesn't give it away. */
+    var language: SpokenLanguage
+        get() = prefs.getString(KEY_LANGUAGE, null)?.let { runCatching { SpokenLanguage.valueOf(it) }.getOrNull() }
+            ?: SpokenLanguage.ofPhone()
+        set(value) = prefs.edit { putString(KEY_LANGUAGE, value.name) }
+
+    /** Listen for English and German at once; [language] is then only the first guess. */
+    var eitherLanguage: Boolean
+        get() = SpeechLanguages.canSwitch && prefs.getBoolean(KEY_EITHER_LANGUAGE, true)
+        set(value) = prefs.edit { putBoolean(KEY_EITHER_LANGUAGE, value) }
+
     /** The vault index note (see [VaultIndex]), relative to the vault. */
     var indexPath: String
         get() = prefs.getString(KEY_INDEX, null) ?: DEFAULT_INDEX
@@ -62,6 +73,8 @@ class Settings(context: Context) {
         const val DEFAULT_INBOX = "Inbox.md"
         const val DEFAULT_INDEX = "Voice Tasks Index.md"
         const val DEFAULT_NOTES_FOLDER = "Inbox"
+        private const val KEY_LANGUAGE = "language"
+        private const val KEY_EITHER_LANGUAGE = "either_language"
         private const val KEY_INDEX = "index_path"
         private const val KEY_NOTES_FOLDER = "notes_folder"
         const val DEFAULT_DUE_TIME = "19:00"

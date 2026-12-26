@@ -69,20 +69,21 @@ object TaskParser {
         places: List<Place> = PlaceStore(context).all(),
         index: List<IndexEntry>? = null,
     ): Result {
+        val language = SpokenLanguage.detect(transcript, Settings(context).language)
         val engine = activeEngine(context)
         if (engine != Engine.RULES) {
             val folders = index ?: VaultIndex.load(context)
             val reply = runCatching {
-                withTimeoutOrNull(TIMEOUT_MS) { generate(context, engine, LlmPrompt.build(transcript, now, folders)) }
+                withTimeoutOrNull(TIMEOUT_MS) { generate(context, engine, LlmPrompt.build(transcript, now, folders, language)) }
             }.getOrNull()
-            val tasks = reply?.let { LlmPrompt.parse(it, now, places, transcript) }
-            val notes = reply?.let { LlmPrompt.parseNotes(it, folders) }.orEmpty()
+            val tasks = reply?.let { LlmPrompt.parse(it, now, places, transcript, language) }
+            val notes = reply?.let { LlmPrompt.parseNotes(it, folders, language) }.orEmpty()
             if (tasks != null && (tasks.isNotEmpty() || notes.isNotEmpty())) return Result(tasks, engine, notes)
         }
-        RuleParser.parseNote(transcript)?.let {
+        RuleParser.parseNote(transcript, language)?.let {
             return Result(emptyList(), Engine.RULES, listOf(ParsedNote(NoteFormatter.fallbackTitle(it), it)))
         }
-        return Result(RuleParser.parse(transcript, now, places), Engine.RULES)
+        return Result(RuleParser.parse(transcript, now, places, language), Engine.RULES)
     }
 
     /** Frees the Gemma model, e.g. after its file is removed. */

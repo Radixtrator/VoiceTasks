@@ -56,6 +56,10 @@ import java.time.LocalDate
 /**
  * The floating card: listens, parses, appends to the vault, then closes itself.
  *
+ * Its ASSIST intent filter is what lets Android offer Voice Tasks as the default digital assistant.
+ * A full VoiceInteractionService isn't used on purpose: Android would make that service's app
+ * supply the phone's speech recognizer too, and this app relies on the existing one.
+ *
  * Speech recognizers stop at the first pause, so after each result it quietly listens again
  * and only finishes once you've been silent for [KEEP_LISTENING_MS].
  */
@@ -77,6 +81,9 @@ class CaptureActivity : ComponentActivity() {
     private var recognizer: SpeechRecognizer? = null
     private var onDevice = true
     private var finishTimer: Job? = null
+    private var closeTimer: Job? = null
+    private var language by mutableStateOf(SpokenLanguage.ENGLISH)
+    private var eitherLanguage by mutableStateOf(false)
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startListening() else fail("Voice Tasks needs the microphone to hear your task.")
@@ -84,7 +91,27 @@ class CaptureActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        language = settings.language
+        eitherLanguage = settings.eitherLanguage
         setContent { AppTheme { CaptureCard() } }
+        begin()
+    }
+
+    /** Launched again while the card is still up, e.g. by a second assistant gesture. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Don't interrupt a note that's being spoken or saved.
+        if (state is UiState.Listening || state is UiState.Working) return
+        setIntent(intent)
+        closeTimer?.cancel()
+        reset()
+        begin()
+    }
+
+    private fun begin() {
+        // Like other assistants, the assistant gesture works from the lock screen. The card only
+        // ever shows what was just said.
+        setShowWhenLocked(intent.action in ASSIST_ACTIONS)
 
         if (settings.vaultUri == null) {
             fail("Choose your Obsidian vault folder first.", needsSetup = true)
@@ -122,8 +149,7 @@ class CaptureActivity : ComponentActivity() {
             ).apply {
             setRecognitionListener(Listener(useOnDevice))
             startListening(
-                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                SpeechLanguages.intent(language, eitherLanguage)
                     .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true),
             )
@@ -177,6 +203,8 @@ class CaptureActivity : ComponentActivity() {
                     startListening()
                 }
                 segments.isNotEmpty() || liveText.isNotBlank() -> process()
+                languageMissing ->
+                    fail("This phone's speech recognition doesn't have ${language.label} yet. Add it in the phone's voice typing settings.")
                 error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
                     fail("Didn't catch that.")
                 error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
@@ -207,16 +235,44 @@ class CaptureActivity : ComponentActivity() {
                 return@launch
             }
             state = UiState.Saved(saved)
-            delay(SHOW_SAVED_MS)
-            finish()
+            closeTimer = launch {
+                delay(SHOW_SAVED_MS)
+                finish()
+            }
         }
     }
 
-    private fun retry() {
+    private fun reset() {
         segments.clear()
         liveText = ""
         state = UiState.Listening
+    }
+
+    private fun retry() {
+        reset()
         startListening()
+    }
+
+    private val languageLabel: String get() = if (eitherLanguage) "EN + DE" else language.label
+
+    /** Steps through both, English and German, and starts the note over with the new choice. */
+    private fun switchLanguage() {
+        when {
+            eitherLanguage -> {
+                eitherLanguage = false
+                language = SpokenLanguage.ENGLISH
+            }
+            language == SpokenLanguage.ENGLISH -> language = SpokenLanguage.GERMAN
+            else -> {
+                eitherLanguage = SpeechLanguages.canSwitch
+                language = if (eitherLanguage) SpokenLanguage.ofPhone() else SpokenLanguage.ENGLISH
+            }
+        }
+        settings.language = language
+        settings.eitherLanguage = eitherLanguage
+        onDevice = true
+        finishTimer?.cancel()
+        retry()
     }
 
     private fun fail(message: String, transcript: String? = null, needsSetup: Boolean = false) {
@@ -281,7 +337,11 @@ class CaptureActivity : ComponentActivity() {
         }
         if (liveText.isBlank()) {
             Text(
-                "Say a task, like “call mom tomorrow, it's important”",
+                if (language == SpokenLanguage.GERMAN) {
+                    "Sag eine Aufgabe, z. B. „morgen Mama anrufen, das ist wichtig“"
+                } else {
+                    "Say a task, like “call mom tomorrow, it's important”"
+                },
                 style = MaterialTheme.typography.bodyLarge,
                 fontStyle = FontStyle.Italic,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -290,6 +350,8 @@ class CaptureActivity : ComponentActivity() {
             Text(liveText, style = MaterialTheme.typography.bodyLarge)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = ::switchLanguage) { Text("🌐 $languageLabel") }
+            Spacer(Modifier.weight(1f))
             TextButton(onClick = ::finish) { Text("Cancel") }
             Spacer(Modifier.size(8.dp))
             Button(onClick = ::process, enabled = liveText.isNotBlank()) { Text("Done") }
@@ -322,6 +384,10 @@ class CaptureActivity : ComponentActivity() {
         Text(s.message, style = MaterialTheme.typography.titleMedium)
         s.transcript?.let { Text("“$it”", style = MaterialTheme.typography.bodyLarge) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            if (!s.needsSetup && s.transcript == null) {
+                TextButton(onClick = ::switchLanguage) { Text("🌐 $languageLabel") }
+                Spacer(Modifier.weight(1f))
+            }
             TextButton(onClick = ::finish) { Text("Close") }
             s.transcript?.let { TextButton(onClick = { copy(it) }) { Text("Copy text") } }
             Spacer(Modifier.size(8.dp))
@@ -339,5 +405,6 @@ class CaptureActivity : ComponentActivity() {
     private companion object {
         const val KEEP_LISTENING_MS = 1_500L
         const val SHOW_SAVED_MS = 1_600L
+        val ASSIST_ACTIONS = setOf(Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND)
     }
 }

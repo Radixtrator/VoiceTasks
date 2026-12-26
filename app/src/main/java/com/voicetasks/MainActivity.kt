@@ -2,13 +2,17 @@ package com.voicetasks
 
 import android.Manifest
 import android.app.StatusBarManager
+import android.app.role.RoleManager
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings as AndroidSettings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -80,6 +84,7 @@ private fun SettingsScreen() {
     var noteStyle by remember { mutableStateOf(settings.noteStyle) }
     var format by remember { mutableStateOf(settings.format) }
     var hasMic by remember { mutableStateOf(false) }
+    var isAssistant by remember { mutableStateOf(false) }
     // Bumped whenever something that affects the active parser changes.
     var engineVersion by remember { mutableIntStateOf(0) }
 
@@ -89,6 +94,7 @@ private fun SettingsScreen() {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
+            isAssistant = context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
             engineVersion++
         }
     }
@@ -122,6 +128,8 @@ private fun SettingsScreen() {
                         Text(if (vault == null) "Choose vault folder" else "Change folder")
                     }
                 }
+
+                LanguageSection(settings)
 
                 Section("Where tasks go") {
                     SaveMode.entries.forEach { option ->
@@ -290,6 +298,16 @@ private fun SettingsScreen() {
                             ) {}
                         }) { Text("Add Quick Settings tile") }
                     }
+                    if (isAssistant) {
+                        Text("✓ Voice Tasks is your digital assistant. Open it with the assistant gesture or button.")
+                    } else {
+                        Button(onClick = { openAssistantSettings(context) }) { Text("Set as digital assistant") }
+                        Text(
+                            "Opens Android's settings: tap Default digital assistant app and pick Voice Tasks. " +
+                                "It replaces Google Assistant or Gemini for the assistant gesture.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     Text(
                         "Side key: Settings › Advanced features › Side button › Double press › Open app › Quick Task.",
                         style = MaterialTheme.typography.bodySmall,
@@ -302,6 +320,69 @@ private fun SettingsScreen() {
                 TryParserSection(format)
             }
         }
+    }
+}
+
+/** Android doesn't let apps ask for the assistant role directly, so this opens the page where it's chosen. */
+private fun openAssistantSettings(context: Context) {
+    for (action in listOf(AndroidSettings.ACTION_VOICE_INPUT_SETTINGS, AndroidSettings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) {
+        try {
+            context.startActivity(Intent(action))
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Try the next page.
+        }
+    }
+}
+
+@Composable
+private fun LanguageSection(settings: Settings) {
+    val context = LocalContext.current
+    var language by remember { mutableStateOf(settings.language) }
+    var either by remember { mutableStateOf(settings.eitherLanguage) }
+    var missing by remember { mutableStateOf(emptyList<SpokenLanguage>()) }
+    // The capture card can change the language too, and speech packs download in the background.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(Unit) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            language = settings.language
+            either = settings.eitherLanguage
+            missing = SpeechLanguages.missing(context)
+        }
+    }
+
+    Section("Language you speak") {
+        // null is "whichever is spoken".
+        val options = if (SpeechLanguages.canSwitch) listOf(null) + SpokenLanguage.entries else SpokenLanguage.entries
+        options.forEach { option ->
+            val selected = if (option == null) either else !either && language == option
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .selectable(selected = selected) {
+                        either = option == null
+                        language = option ?: SpokenLanguage.ofPhone()
+                        settings.eitherLanguage = either
+                        settings.language = language
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = null)
+                Text(option?.label ?: "English or German, whichever I speak", Modifier.padding(start = 8.dp))
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            missing.filter { either || it == language }.forEach { needed ->
+                OutlinedButton(onClick = { SpeechLanguages.download(context, needed) }) {
+                    Text("Download ${needed.label} speech")
+                }
+            }
+        }
+        Text(
+            "On the Pebble, set the Pebble app's Spoken Language to Automatic. " +
+                "German and English notes from watches are told apart by their words.",
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 
@@ -500,7 +581,7 @@ internal fun Section(title: String, content: @Composable () -> Unit) {
     }
 }
 
-private suspend fun copyModel(context: android.content.Context, source: Uri, target: File, onProgress: (String) -> Unit) {
+private suspend fun copyModel(context: Context, source: Uri, target: File, onProgress: (String) -> Unit) {
     val partial = File(target.path + ".part")
     withContext(Dispatchers.IO) {
         context.contentResolver.openInputStream(source).use { input ->

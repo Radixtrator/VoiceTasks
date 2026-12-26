@@ -77,7 +77,10 @@ object TimeResolver {
     )
 
     /** Finds the first time phrase in [text], preferring the longest one at a position. */
-    fun find(text: String): Match? = rules
+    fun find(text: String, language: SpokenLanguage = SpokenLanguage.ENGLISH): Match? =
+        if (language == SpokenLanguage.GERMAN) GermanTimes.find(text) else findEnglish(text)
+
+    private fun findEnglish(text: String): Match? = rules
         .flatMap { rule -> rule.regex.findAll(text).mapNotNull { m -> rule.resolve(m)?.let { Match(m.range, it) } } }
         .minWithOrNull(compareBy<Match> { it.range.first }.thenByDescending { it.range.last })
 
@@ -135,7 +138,10 @@ object RelativeTimeResolver {
         },
     )
 
-    fun find(text: String, now: LocalDateTime): Match? = rules
+    fun find(text: String, now: LocalDateTime, language: SpokenLanguage = SpokenLanguage.ENGLISH): Match? =
+        if (language == SpokenLanguage.GERMAN) GermanRelativeTimes.find(text, now) else findEnglish(text, now)
+
+    private fun findEnglish(text: String, now: LocalDateTime): Match? = rules
         .flatMap { rule ->
             rule.regex.findAll(text).mapNotNull { m ->
                 rule.minutes(m)?.takeIf { it > 0 }?.let {

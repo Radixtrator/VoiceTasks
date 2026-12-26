@@ -15,7 +15,7 @@ uses Gemini Nano when the phone has it. Nothing is sent to a server.
 
 ## Features
 
-- **One tap to capture:** a Quick Settings tile, a launcher shortcut you can map to Samsung's side
+- **One tap to capture:** the phone's assistant gesture or button, a Quick Settings tile, a launcher shortcut you can map to Samsung's side
   key, a share target, or the watch app. The capture card works on a foldable's cover screen.
 - **Several tasks in one breath:** the on-device model splits a rambling note into separate tasks.
 - **Tasks and notes, filed by an index:** ideas and facts ("note that the wifi password is
@@ -28,6 +28,10 @@ uses Gemini Nano when the phone has it. Nothing is sent to a server.
 - **Natural dates and times:** "tomorrow", "next Friday", "the 1st", "November 3rd", "at 3 pm",
   "quarter to six", "in 20 minutes", "in an hour and a half". Phrases the built-in rules don't know
   ("first thing tomorrow", "end of day") are worked out by Gemini Nano.
+- **English and German:** speak either one; on Android 14+ the recognizer is asked to switch by
+  itself. You can also fix one language in settings or with 🌐 on the capture card. German dates
+  and times work too: "übermorgen", "nächsten Freitag", "am 3. November", "um halb acht",
+  "in anderthalb Stunden", "wenn ich im Supermarkt bin".
 - **Default due time:** tasks with no date are due today, and tasks with no time get a default
   (19:00 unless you change it).
 - **Reminders:** every task with a due time gets a reminder at that time. Emoji-style task lines
@@ -131,7 +135,10 @@ base64 -w0 ~/.android/debug.keystore | gh secret set SIGNING_KEYSTORE_BASE64
    [litert-community on Hugging Face](https://huggingface.co/litert-community).
 4. Tap **Add Quick Settings tile**. On Samsung phones you can also map the side key: Settings ›
    Advanced features › Side button › Double press › Open app › **Quick Task**.
-5. For place reminders: allow location (choose *Allow all the time*) and notifications, then add
+5. To open it like Google Assistant: tap **Set as digital assistant** and choose Voice Tasks as the
+   default digital assistant app. It then opens with the assistant gesture (corner swipe or long
+   press on Home or power, depending on the phone), from the lock screen too.
+6. For place reminders: allow location (choose *Allow all the time*) and notifications, then add
    places by name, with your current location or coordinates pasted from Google Maps.
 
 The **Test the parser** box at the bottom of the settings screen shows exactly what a sentence
@@ -154,9 +161,26 @@ as above.
    it; allow it.
 3. Optional: in the watch's Settings › Quick Launch, put Voice Tasks on a long press.
 
-Opening the app starts dictation; after you confirm the text the phone saves it and the watch
-shows the result, then closes. Press Select to dictate again. Speech-to-text is done by the
-Pebble app; Voice Tasks only gets the text.
+Opening the app starts dictation, and no button press is needed after that: when recording ends, the
+phone saves the note, the watch shows the result, then goes back to the watchface. Recording ends
+2 seconds after you stop talking on PebbleOS builds with silence detection (added on 2026-12-16;
+v4.48.4 doesn't have it), and after 15 seconds on older ones, where Select ends it sooner.
+
+On the home screen:
+
+- **Select** dictates.
+- **Up** opens the last 5 notes. Open one to read or delete it (from the watch only, not from Obsidian).
+- **Down** turns review on or off. With review on you see the text first: Up says it again, Select
+  saves it, Down adds to it.
+
+If the phone can't be reached or can't save, the note stays on the watch as "waiting". It goes out
+after your next note or when the phone reconnects, and "tomorrow" still counts from when you said it.
+
+Speech-to-text is done by the Pebble app; to speak either German or English, set its Settings ›
+Speech Recognition › Spoken Language to **Automatic**. Voice Tasks only gets the text.
+
+The watchapp's look, icons and several screens come from [Brain Dump](https://github.com/adrienthiery/pebble-brain-dump-app)
+by Adrien Thiery, used with permission.
 
 Build it yourself with the [Pebble SDK](https://developer.repebble.com/): `cd pebble && pebble build`.
 
@@ -165,11 +189,15 @@ Build it yourself with the [Pebble SDK](https://developer.repebble.com/): `cd pe
 - Dataview-style lines hold only a date, so they get no timed reminder; use the emoji style or
   TaskNotes for that. The Obsidian Tasks plugin itself ignores `⏰` (it is written before the priority and dates, so the plugin still reads those); TaskForge reads it.
 - Repeating tasks ("every Monday") aren't supported yet.
-- Spoken English only.
-- Pebble: needs the phone connected (dictation runs through the Pebble app), so there's no
-  offline queue like on Wear OS. The phone must be Android; iOS has no PebbleKit 2.
+- Spoken English and German only, one language per note. How well switching works depends on the
+  phone's speech recognizer, and both speech packs must be installed. The app's own screens are in English.
+- Google lists only English and Korean as tested languages for Gemini Nano's Prompt API, so German
+  notes may be split or sorted less reliably. Dates and times are still worked out by the app.
+- Pebble: dictation needs the phone connected, because the Pebble app turns speech into text. Only
+  notes already turned into text can wait on the watch. The phone must be Android; iOS has no PebbleKit 2.
 - Geofence arrivals can take a minute or two, and need location services on.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The parts of `pebble/` taken from Brain Dump (its images, icons and
+screen layouts) belong to Adrien Thiery and aren't covered by it.

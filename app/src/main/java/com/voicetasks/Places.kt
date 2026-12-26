@@ -73,21 +73,42 @@ object PlaceResolver {
             """(?:\s+back)?(?:\s+(?:to|at|in|by|near))?"""
     private const val ARTICLE = """(?:(?:the|my)\s+)?"""
 
+    // "wenn ich im Fitnessstudio bin", "sobald ich beim Supermarkt ankomme", "wenn ich nach Hause komme"
+    private const val ARRIVE_DE =
+        """(?:wenn|sobald|falls)\s+ich\s+(?:(?:das\s+nächste\s+mal|wieder|dann|mal)\s+)*"""
+    private const val AT_DE = """(?:im|in|am|an|beim|bei|auf)\s+"""
+    private const val TO_DE = """(?:$AT_DE|(?:zum|zur|zu|nach|vor)\s+)?"""
+    private const val ARTICLE_DE = """(?:(?:der|die|das|dem|den|mein|meine[mnr]?)\s+)?"""
+    private const val ARRIVED_DE =
+        """(?:\s+(?:wieder\s+)?(?:angekommen\s+bin|bin|ankomme|vorbeikomme|komme|gehe|fahre|erreiche))?"""
+    private val HOME_NAMES = setOf("home", "zuhause", "zu hause", "daheim")
+
     /** Looks for an arrival phrase ("when I get to the gym") or a plain "at the gym". */
-    fun find(text: String, places: List<Place>): Match? = places
+    fun find(text: String, places: List<Place>, language: SpokenLanguage = SpokenLanguage.ENGLISH): Match? = places
         .sortedByDescending { it.name.length }
         .flatMap { place ->
             val name = place.name.trim().split(Regex("""\s+""")).joinToString("""\s+""") { Regex.escape(it) }
-            listOf("""\b$ARRIVE\s+$ARTICLE$name\b""", """\b(?:at|near)\s+$ARTICLE$name\b""")
+            val german = if (place.name.trim().lowercase() in HOME_NAMES) {
+                listOf(
+                    """$EDGE_START$ARRIVE_DE(?:zu\s*hause|nach\s*hause|daheim|heim)$ARRIVED_DE$EDGE_END""",
+                    """$EDGE_START(?:zu\s*hause|daheim)$EDGE_END""",
+                )
+            } else {
+                listOf(
+                    """$EDGE_START$ARRIVE_DE$TO_DE$ARTICLE_DE$name$ARRIVED_DE$EDGE_END""",
+                    """$EDGE_START$AT_DE$ARTICLE_DE$name$EDGE_END""",
+                )
+            }
+            (listOf("""\b$ARRIVE\s+$ARTICLE$name\b""", """\b(?:at|near)\s+$ARTICLE$name\b""") + if (language == SpokenLanguage.GERMAN) german else emptyList())
                 .mapNotNull { Regex(it, RegexOption.IGNORE_CASE).find(text) }
                 .map { Match(it.range, place) }
         }
         .minWithOrNull(compareBy<Match> { it.range.first }.thenByDescending { it.range.last })
 
     /** For a phrase that's only about the place (the model's "where"), the bare name is enough. */
-    fun resolve(phrase: String, places: List<Place>): Place? =
-        find(phrase, places)?.place ?: places.sortedByDescending { it.name.length }.firstOrNull { place ->
+    fun resolve(phrase: String, places: List<Place>, language: SpokenLanguage = SpokenLanguage.ENGLISH): Place? =
+        find(phrase, places, language)?.place ?: places.sortedByDescending { it.name.length }.firstOrNull { place ->
             val name = place.name.trim().split(Regex("""\s+""")).joinToString("""\s+""") { Regex.escape(it) }
-            Regex("""\b$name\b""", RegexOption.IGNORE_CASE).containsMatchIn(phrase)
+            Regex("""$EDGE_START$name$EDGE_END""", RegexOption.IGNORE_CASE).containsMatchIn(phrase)
         }
 }
