@@ -42,6 +42,31 @@ android {
     }
 }
 
+/** Puts the built Pebble watchapp, if there is one, in the app's assets so the app can install it. */
+abstract class BundlePebbleApp : DefaultTask() {
+    @get:InputFiles
+    abstract val watchapp: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun bundle() {
+        val target = assets.get().file("VoiceTasks.pbw").asFile
+        target.delete()
+        val source = watchapp.files.firstOrNull { it.exists() }
+        if (source != null) source.copyTo(target) else logger.warn("No Pebble watchapp to bundle: run `pebble build` in pebble/ first")
+    }
+}
+
+val bundlePebbleApp = tasks.register<BundlePebbleApp>("bundlePebbleApp") {
+    watchapp.from(rootProject.file("pebble/build/pebble.pbw"))
+}
+
+androidComponents {
+    onVariants { it.sources.assets?.addGeneratedSourceDirectory(bundlePebbleApp, BundlePebbleApp::assets) }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

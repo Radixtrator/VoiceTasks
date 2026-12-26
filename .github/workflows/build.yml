@@ -10,6 +10,7 @@ on:
 
 jobs:
   phone:
+    needs: pebble
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -20,6 +21,12 @@ jobs:
           java-version: 21
 
       - uses: gradle/actions/setup-gradle@v5
+
+      # The phone app bundles the watchapp.
+      - uses: actions/download-artifact@v4
+        with:
+          name: VoiceTasks-pebble
+          path: pebble/build
 
       - name: Test and build
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug

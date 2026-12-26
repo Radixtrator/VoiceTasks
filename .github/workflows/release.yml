@@ -48,19 +48,22 @@ jobs:
           mkdir -p ~/.android
           echo "$KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
 
+      # pebble-tool manages the SDK's Python environment with uv.
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Build the Pebble app, which the phone app bundles
+        run: |
+          uv tool install pebble-tool
+          yes | pebble sdk install latest
+          (cd pebble && pebble build)
+
       - name: Test and build
         run: >
           ./gradlew :app:testDebugUnitTest :app:assembleRelease :wear:assembleRelease
           -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE"
 
-      # pebble-tool manages the SDK's Python environment with uv.
-      - uses: astral-sh/setup-uv@v7
-
-      - name: Build the Pebble app
-        run: |
-          uv tool install pebble-tool
-          yes | pebble sdk install latest
-          (cd pebble && pebble build)
+      - name: Check that the phone app has the Pebble app in it
+        run: unzip -l app/build/outputs/apk/release/app-release.apk | grep assets/VoiceTasks.pbw
 
       - name: Publish release
         env:

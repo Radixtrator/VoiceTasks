@@ -154,9 +154,8 @@ Settings › Advanced features › Customize keys › Home key double press › 
 Needs the Core Devices Pebble app on the phone (it supports PebbleKit 2) and Voice Tasks set up
 as above.
 
-1. Install `VoiceTasks-…-pebble.pbw` from a release (or `pebble.pbw` from a
-   [Build](https://github.com/Radixtrator/VoiceTasks/actions/workflows/build.yml) run): open it
-   with the Pebble app.
+1. In Voice Tasks on the phone, tap **Install on Pebble** and confirm in the Pebble app. Do this again
+   after updating Voice Tasks. (Releases also have the watchapp as `VoiceTasks-…-pebble.pbw`.)
 2. Open **Voice Tasks** on the watch once. The Pebble app asks whether Voice Tasks may talk to
    it; allow it.
 3. Optional: in the watch's Settings › Quick Launch, put Voice Tasks on a long press.
@@ -183,6 +182,7 @@ The watchapp's look, icons and several screens come from [Brain Dump](https://gi
 by Adrien Thiery, used with permission.
 
 Build it yourself with the [Pebble SDK](https://developer.repebble.com/): `cd pebble && pebble build`.
+Do that before building the phone app, which bundles the result.
 
 ## Limitations
 

@@ -282,6 +282,8 @@ private fun SettingsScreen() {
 
                 ParserSection(engineVersion) { engineVersion++ }
 
+                if (PebbleInstaller.isBundled(context)) PebbleSection()
+
                 Section("Quick access") {
                     if (!hasMic) {
                         Button(onClick = { askMic.launch(Manifest.permission.RECORD_AUDIO) }) {
@@ -381,6 +383,23 @@ private fun LanguageSection(settings: Settings) {
         Text(
             "On the Pebble, set the Pebble app's Spoken Language to Automatic. " +
                 "German and English notes from watches are told apart by their words.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun PebbleSection() {
+    val context = LocalContext.current
+    var noPebbleApp by remember { mutableStateOf(false) }
+    Section("Pebble watch") {
+        Button(onClick = { noPebbleApp = !PebbleInstaller.install(context) }) { Text("Install on Pebble") }
+        Text(
+            if (noPebbleApp) {
+                "The Pebble app isn't installed on this phone. Install it and connect your watch first."
+            } else {
+                "Opens the Pebble app, which puts Voice Tasks on your watch. Do this again after each update."
+            },
             style = MaterialTheme.typography.bodySmall,
         )
     }
